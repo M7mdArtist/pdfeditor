@@ -113,7 +113,7 @@ app.post(
     try {
       const editedBuf = req.files?.editedFile?.[0]?.buffer;
       if (!editedBuf) {
-        return res.status(400).json({ error: 'ملف PDF المعدل مطلوب.' });
+        return res.status(400).json({ error: 'Edited PDF file is required.' });
       }
 
       const mode = req.body.mode === 'backup' ? 'backup' : 'manual';
@@ -126,7 +126,7 @@ app.post(
         fs.mkdirSync(dir, { recursive: true });
 
         const rawName = String(req.body.projectName || '').trim();
-        const projectName = rawName.slice(0, 120) || 'مشروع بدون اسم';
+        const projectName = rawName.slice(0, 120) || 'Untitled Project';
 
         const origBuf = req.files?.originalFile?.[0]?.buffer || editedBuf;
         fs.writeFileSync(path.join(dir, 'original.pdf'), origBuf);
@@ -175,7 +175,7 @@ app.post(
       });
     } catch (err) {
       console.error(err);
-      res.status(500).json({ error: 'حدث خطأ أثناء حفظ المشروع في السيرفر.' });
+      res.status(500).json({ error: 'Failed to save project on server.' });
     }
   },
 );
@@ -183,18 +183,18 @@ app.post(
 app.get('/api/projects/:id/files/:filename', (req, res) => {
   const projectId = sanitizeId(req.params.id);
   const meta = readMeta(projectId);
-  if (!meta) return res.status(404).json({ error: 'المشروع غير موجود.' });
+  if (!meta) return res.status(404).json({ error: 'Project not found.' });
 
   const requested = path.basename(req.params.filename || '');
   const allowed = new Set(['original.pdf', 'backup.pdf', ...(meta.versions || []).map(v => v.filename)]);
 
   if (!allowed.has(requested)) {
-    return res.status(400).json({ error: 'اسم الملف غير مسموح به.' });
+    return res.status(400).json({ error: 'File name is not allowed.' });
   }
 
   const fullPath = path.join(projectDir(projectId), requested);
   if (!fs.existsSync(fullPath)) {
-    return res.status(404).json({ error: 'الملف غير موجود.' });
+    return res.status(404).json({ error: 'File not found.' });
   }
 
   if (req.query.download === '1') {
@@ -209,7 +209,7 @@ app.delete('/api/projects/:id', (req, res) => {
   const projectId = sanitizeId(req.params.id);
   const dir = projectDir(projectId);
   if (!fs.existsSync(dir)) {
-    return res.status(404).json({ error: 'المشروع غير موجود.' });
+    return res.status(404).json({ error: 'Project not found.' });
   }
   fs.rmSync(dir, { recursive: true, force: true });
   res.json({ ok: true });

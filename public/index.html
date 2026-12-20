@@ -37,14 +37,15 @@
       header {
         display: flex;
         flex-wrap: wrap;
-        gap: 8px;
+        gap: 6px;
         align-items: center;
-        padding: 10px 14px;
+        padding: 8px 12px;
         background: var(--panel);
         border-bottom: 1px solid var(--border);
       }
       button,
       input[type='text'],
+      input[type='number'],
       input[type='range'] {
         font-family: inherit;
       }
@@ -53,9 +54,9 @@
         color: var(--text);
         border: 1px solid var(--border);
         border-radius: 8px;
-        padding: 7px 11px;
+        padding: 6px 10px;
         cursor: pointer;
-        font-size: 13px;
+        font-size: 12.5px;
       }
       button:hover {
         border-color: var(--accent);
@@ -77,7 +78,7 @@
       }
       .sep {
         width: 1px;
-        height: 24px;
+        height: 22px;
         background: var(--border);
         margin: 0 2px;
       }
@@ -93,20 +94,37 @@
         padding: 12px;
         overflow-y: auto;
       }
-      main {
+      main#viewport {
         flex: 1;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
         overflow: auto;
-        padding: 16px;
+        padding: 28px;
         position: relative;
+        background: radial-gradient(circle at 1px 1px, rgba(255, 255, 255, 0.05) 1px, transparent 0);
+        background-size: 20px 20px;
+        cursor: default;
+      }
+      main#viewport.space-ready,
+      main#viewport.space-ready * {
+        cursor: grab !important;
+      }
+      main#viewport.panning,
+      main#viewport.panning * {
+        cursor: grabbing !important;
+        user-select: none;
+      }
+      .canvas-pad {
+        display: inline-flex;
+        min-width: 100%;
+        min-height: 100%;
+        align-items: flex-start;
+        justify-content: center;
       }
       .stage-wrap {
         position: relative;
-        box-shadow: 0 12px 35px rgba(0, 0, 0, 0.45);
+        box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
         background: #fff;
         line-height: 0;
+        flex-shrink: 0;
       }
       #pdf-canvas {
         display: block;
@@ -194,15 +212,22 @@
         <button type="button" id="open-file-btn" data-i18n="openPdf">Open PDF</button>
         <input type="file" id="file-input" accept="application/pdf" hidden />
       </label>
+      <label>
+        <button type="button" id="insert-img-btn" data-i18n="addImage">Add Image</button>
+        <input type="file" id="image-input" accept="image/png,image/jpeg,image/webp" hidden />
+      </label>
 
       <div class="sep"></div>
 
+      <button type="button" data-tool="select" data-i18n="moveTool">Select</button>
       <button type="button" data-tool="pen" class="active" data-i18n="pen">Pen</button>
       <button type="button" data-tool="highlighter" data-i18n="highlighter">Highlighter</button>
       <button type="button" data-tool="rect" data-i18n="rect">Rectangle</button>
       <button type="button" data-tool="circle" data-i18n="circle">Circle</button>
       <button type="button" data-tool="line" data-i18n="line">Line</button>
       <button type="button" data-tool="arrow" data-i18n="arrow">Arrow</button>
+      <button type="button" data-tool="cover" data-i18n="coverTool">Cover</button>
+      <button type="button" data-tool="text" data-i18n="textTool">Text</button>
       <button type="button" data-tool="eraser" data-i18n="eraser">Eraser</button>
       <button type="button" id="eyedropper-btn" data-i18n="eyedropper">Eyedropper</button>
 
@@ -216,6 +241,14 @@
       /></label>
 
       <div class="sep"></div>
+
+      <button type="button" class="danger" id="delete-selected-btn" data-i18n="delete">Delete</button>
+
+      <div class="sep"></div>
+
+      <button type="button" id="zoom-out-btn">-</button>
+      <span id="zoom-label" style="font-size: 12px; min-width: 44px; text-align: center">135%</span>
+      <button type="button" id="zoom-in-btn">+</button>
 
       <button type="button" id="undo-btn" data-i18n="undo">Undo</button>
       <button type="button" id="redo-btn" data-i18n="redo">Redo</button>
@@ -238,10 +271,12 @@
         <div id="projects-list"></div>
       </aside>
 
-      <main>
-        <div class="stage-wrap" id="stage-wrap" style="display: none">
-          <canvas id="pdf-canvas"></canvas>
-          <canvas id="draw-canvas"></canvas>
+      <main id="viewport">
+        <div class="canvas-pad">
+          <div class="stage-wrap" id="stage-wrap" style="display: none">
+            <canvas id="pdf-canvas"></canvas>
+            <canvas id="draw-canvas"></canvas>
+          </div>
         </div>
       </main>
     </div>
@@ -272,6 +307,49 @@
       </form>
     </dialog>
 
+    <dialog id="text-dialog">
+      <form method="dialog" id="text-form">
+        <h3 style="margin-top: 0" data-i18n="editTextTitle">Edit Text</h3>
+        <input
+          type="text"
+          id="text-content-input"
+          style="
+            width: 100%;
+            padding: 8px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            background: var(--panel-2);
+            color: var(--text);
+          "
+          required
+        />
+        <label style="display: block; margin-top: 10px; font-size: 12px">
+          <span data-i18n="fontSize">Font Size</span>
+          <input
+            type="number"
+            id="text-size-input"
+            min="8"
+            max="72"
+            value="16"
+            style="
+              width: 100%;
+              padding: 6px;
+              margin-top: 4px;
+              border-radius: 8px;
+              border: 1px solid var(--border);
+              background: var(--panel-2);
+              color: var(--text);
+            "
+          />
+        </label>
+        <div style="margin-top: 12px; display: flex; gap: 8px; justify-content: flex-end">
+          <button type="button" id="delete-text-btn" class="danger" data-i18n="delete">Delete</button>
+          <button type="button" id="cancel-text-btn" data-i18n="cancel">Cancel</button>
+          <button type="submit" class="primary" data-i18n="save">Save</button>
+        </div>
+      </form>
+    </dialog>
+
     <dialog id="details-dialog">
       <h3 id="details-title" style="margin-top: 0" data-i18n="projectDetails">Project Details</h3>
       <div id="details-body"></div>
@@ -286,12 +364,16 @@
           pageTitle: 'PDF Editor — Eyedropper & Versions',
           langSwitch: 'العربية',
           openPdf: 'Open PDF',
+          addImage: 'Add Image',
+          moveTool: 'Select',
           pen: 'Pen',
           highlighter: 'Highlighter',
           rect: 'Rectangle',
           circle: 'Circle',
           line: 'Line',
           arrow: 'Arrow',
+          coverTool: 'Cover',
+          textTool: 'Text',
           eraser: 'Eraser',
           eyedropper: 'Eyedropper',
           size: 'Size',
@@ -308,6 +390,8 @@
           namePlaceholder: 'e.g. Chemistry Notes',
           cancel: 'Cancel',
           save: 'Save',
+          editTextTitle: 'Edit Text',
+          fontSize: 'Font Size',
           projectDetails: 'Project Details',
           close: 'Close',
           openLatest: 'Open Latest',
@@ -320,6 +404,11 @@
           autoBackupLabel: 'Auto Backup',
           autoBackupStatus: 'Auto-backup saved',
           openedLocal: 'Local PDF opened',
+          imageAdded: 'Image added — drag corners to resize, hold Space to move',
+          imagePasted: 'Image pasted at original size (Ctrl+V)',
+          imageDuplicated: 'Image duplicated & shifted right (Shift+D)',
+          openPdfFirst: 'Open a PDF first before pasting an image',
+          enterTextPrompt: 'Enter text:',
           colorPicked: 'Picked color:',
           savingServer: 'Saving to server...',
           savedVersionStatus: fn => `Saved ${fn}`,
@@ -332,12 +421,16 @@
           pageTitle: 'معدّل PDF — قطارة ألوان وإصدارات',
           langSwitch: 'English',
           openPdf: 'فتح PDF',
+          addImage: 'إضافة صورة',
+          moveTool: 'تحديد',
           pen: 'قلم',
           highlighter: 'تمييز',
           rect: 'مستطيل',
           circle: 'دائرة',
           line: 'خط',
           arrow: 'سهم',
+          coverTool: 'تغطية',
+          textTool: 'نص',
           eraser: 'ممحاة',
           eyedropper: 'قطارة',
           size: 'سمك',
@@ -354,6 +447,8 @@
           namePlaceholder: 'مثال: ملخص الكيمياء',
           cancel: 'إلغاء',
           save: 'حفظ',
+          editTextTitle: 'تعديل النص',
+          fontSize: 'حجم الخط',
           projectDetails: 'تفاصيل المشروع',
           close: 'إغلاق',
           openLatest: 'فتح الأحدث',
@@ -366,6 +461,11 @@
           autoBackupLabel: 'نسخة احتياطية تلقائية',
           autoBackupStatus: 'تم الحفظ الاحتياطي تلقائياً',
           openedLocal: 'تم فتح الملف المحلي',
+          imageAdded: 'تمت إضافة الصورة — اسحب الزوايا لتغيير الحجم، واضغط Space لتحريكها',
+          imagePasted: 'تم لصق الصورة بنفس حجمها (Ctrl+V)',
+          imageDuplicated: 'تم نسخ الصورة وإزاحتها لليمين (Shift+D)',
+          openPdfFirst: 'افتح ملف PDF أولاً قبل لصق الصورة',
+          enterTextPrompt: 'اكتب النص:',
           colorPicked: 'تم التقاط اللون:',
           savingServer: 'جاري الحفظ في السيرفر...',
           savedVersionStatus: fn => `تم حفظ ${fn} بنجاح`,
@@ -426,15 +526,22 @@
         opacity: 1,
         eyedropper: false,
         drawing: false,
-        startPt: null,
+        draggingItem: null,
+        resizingHandle: null,
+        dragOffset: null,
+        selectedIndex: null,
         currentShape: null,
         annotations: {},
         undoStack: {},
         redoStack: {},
         isSaving: false,
         backupTimer: null,
+        spaceHeld: false,
+        panning: false,
+        panStart: null,
       };
 
+      const viewportEl = document.getElementById('viewport');
       const pdfCanvas = document.getElementById('pdf-canvas');
       const pdfCtx = pdfCanvas.getContext('2d');
       const drawCanvas = document.getElementById('draw-canvas');
@@ -442,6 +549,7 @@
       const stageWrap = document.getElementById('stage-wrap');
       const loupe = document.getElementById('loupe');
       const statusText = document.getElementById('status-text');
+      const imageCache = new Map();
 
       function setStatus(msg) {
         statusText.textContent = msg;
@@ -486,6 +594,7 @@
         state.annotations = {};
         state.undoStack = {};
         state.redoStack = {};
+        state.selectedIndex = null;
         state.currentPage = 1;
 
         if (typeof pdfjsLib !== 'undefined') {
@@ -502,6 +611,7 @@
         document.getElementById('page-info').textContent = state.totalPages
           ? `${state.currentPage} / ${state.totalPages}`
           : '0 / 0';
+        document.getElementById('zoom-label').textContent = `${Math.round(state.scale * 100)}%`;
       }
 
       function getPageAnnotations(pageNum) {
@@ -538,7 +648,32 @@
         return `rgba(${r}, ${g}, ${b}, ${alpha})`;
       }
 
-      function drawItem(ctx, item, w, h) {
+      function getCachedImage(item, onLoad) {
+        const key = item.id || item.src;
+        if (imageCache.has(key)) return imageCache.get(key);
+        const img = new Image();
+        img.onload = () => {
+          imageCache.set(key, img);
+          if (onLoad) onLoad();
+        };
+        img.src = item.src;
+        return null;
+      }
+
+      function getImageHandles(item, w, h) {
+        const x = item.x * w;
+        const y = item.y * h;
+        const iw = item.w * w;
+        const ih = item.h * h;
+        return {
+          nw: { x, y },
+          ne: { x: x + iw, y },
+          sw: { x, y: y + ih },
+          se: { x: x + iw, y: y + ih },
+        };
+      }
+
+      function drawItem(ctx, item, w, h, isSelected = false) {
         ctx.save();
         if (item.tool === 'eraser') {
           ctx.globalCompositeOperation = 'destination-out';
@@ -554,6 +689,73 @@
             else ctx.lineTo(x, y);
           });
           ctx.stroke();
+          ctx.restore();
+          return;
+        }
+
+        if (item.tool === 'image') {
+          const img = getCachedImage(item, redrawAnnotations);
+          const x = item.x * w;
+          const y = item.y * h;
+          const iw = item.w * w;
+          const ih = item.h * h;
+          ctx.globalAlpha = item.opacity ?? 1;
+          if (img) {
+            ctx.drawImage(img, x, y, iw, ih);
+          } else {
+            ctx.strokeStyle = '#3b82f6';
+            ctx.strokeRect(x, y, iw, ih);
+          }
+          if (isSelected) {
+            ctx.globalAlpha = 1;
+            ctx.strokeStyle = '#3b82f6';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([6, 4]);
+            ctx.strokeRect(x, y, iw, ih);
+            ctx.setLineDash([]);
+            if (!state.spaceHeld) {
+              const handles = getImageHandles(item, w, h);
+              ctx.fillStyle = '#3b82f6';
+              Object.values(handles).forEach(hp => {
+                ctx.fillRect(hp.x - 5, hp.y - 5, 10, 10);
+              });
+            }
+          }
+          ctx.restore();
+          return;
+        }
+
+        if (item.tool === 'cover') {
+          const x = Math.min(item.x1, item.x2) * w;
+          const y = Math.min(item.y1, item.y2) * h;
+          const rw = Math.abs(item.x2 - item.x1) * w;
+          const rh = Math.abs(item.y2 - item.y1) * h;
+          ctx.fillStyle = hexToRgba(item.color, 1);
+          ctx.fillRect(x, y, rw, rh);
+          if (isSelected) {
+            ctx.strokeStyle = '#3b82f6';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(x, y, rw, rh);
+          }
+          ctx.restore();
+          return;
+        }
+
+        if (item.tool === 'text') {
+          const px = item.x * w;
+          const py = item.y * h;
+          const fs = (item.fontSize || 16) * (state.scale / 1.35);
+          ctx.font = `${fs}px system-ui, "Segoe UI", Tahoma, sans-serif`;
+          ctx.fillStyle = hexToRgba(item.color, item.opacity ?? 1);
+          ctx.textBaseline = 'top';
+          ctx.fillText(item.text, px, py);
+          if (isSelected) {
+            const metrics = ctx.measureText(item.text);
+            ctx.strokeStyle = '#3b82f6';
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([4, 3]);
+            ctx.strokeRect(px - 3, py - 2, metrics.width + 6, fs * 1.25);
+          }
           ctx.restore();
           return;
         }
@@ -614,11 +816,11 @@
       function redrawAnnotations() {
         drawCtx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
         const list = getPageAnnotations(state.currentPage);
-        for (const item of list) {
-          drawItem(drawCtx, item, drawCanvas.width, drawCanvas.height);
-        }
+        list.forEach((item, idx) => {
+          drawItem(drawCtx, item, drawCanvas.width, drawCanvas.height, idx === state.selectedIndex);
+        });
         if (state.currentShape) {
-          drawItem(drawCtx, state.currentShape, drawCanvas.width, drawCanvas.height);
+          drawItem(drawCtx, state.currentShape, drawCanvas.width, drawCanvas.height, false);
         }
       }
 
@@ -628,6 +830,37 @@
           x: Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width)),
           y: Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height)),
         };
+      }
+
+      function hitHandle(e) {
+        if (state.selectedIndex === null) return null;
+        const item = getPageAnnotations(state.currentPage)[state.selectedIndex];
+        if (!item || item.tool !== 'image') return null;
+        const rect = drawCanvas.getBoundingClientRect();
+        const px = e.clientX - rect.left;
+        const py = e.clientY - rect.top;
+        const handles = getImageHandles(item, rect.width, rect.height);
+        for (const [key, hp] of Object.entries(handles)) {
+          if (Math.abs(px - hp.x) <= 10 && Math.abs(py - hp.y) <= 10) return key;
+        }
+        return null;
+      }
+
+      function hitTestItem(pt) {
+        const list = getPageAnnotations(state.currentPage);
+        for (let i = list.length - 1; i >= 0; i--) {
+          const it = list[i];
+          if (it.tool === 'image' || it.tool === 'cover') {
+            const x1 = Math.min(it.x ?? it.x1, it.x2 ?? it.x + it.w);
+            const x2 = Math.max(it.x ?? it.x1, it.x2 ?? it.x + it.w);
+            const y1 = Math.min(it.y ?? it.y1, it.y2 ?? it.y + it.h);
+            const y2 = Math.max(it.y ?? it.y1, it.y2 ?? it.y + it.h);
+            if (pt.x >= x1 && pt.x <= x2 && pt.y >= y1 && pt.y <= y2) return i;
+          } else if (it.tool === 'text') {
+            if (Math.hypot(it.x - pt.x, it.y - pt.y) < 0.05) return i;
+          }
+        }
+        return -1;
       }
 
       function pickColorAt(e) {
@@ -648,8 +881,122 @@
         loupe.style.borderColor = hex;
       }
 
+      function duplicateSelectedImage() {
+        if (state.selectedIndex === null || !state.pdfDoc) return;
+        const list = getPageAnnotations(state.currentPage);
+        const item = list[state.selectedIndex];
+        if (!item || item.tool !== 'image') return;
+
+        pushUndo(state.currentPage);
+        const offsetX = 0.03;
+        const offsetY = 0.015;
+        const nextX = Math.min(Math.max(0, 1 - item.w), item.x + offsetX);
+        const nextY = Math.min(Math.max(0, 1 - item.h), item.y + offsetY);
+
+        const copy = {
+          ...JSON.parse(JSON.stringify(item)),
+          id: 'img_' + Math.random().toString(36).slice(2),
+          x: nextX,
+          y: nextY,
+        };
+
+        list.push(copy);
+        state.selectedIndex = list.length - 1;
+        state.tool = 'select';
+        document.querySelectorAll('[data-tool]').forEach(b => {
+          b.classList.toggle('active', b.dataset.tool === 'select');
+        });
+        redrawAnnotations();
+        scheduleAutoBackup();
+        setStatus(t('imageDuplicated'));
+      }
+
+      // Space key for moving selected image (without resizing) or panning viewport, plus Shift+D duplicate & Delete
+      window.addEventListener('keydown', e => {
+        const tag = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : '';
+        const inInput = tag === 'input' || tag === 'textarea' || (e.target && e.target.isContentEditable);
+        if (e.code === 'Space' && !inInput) {
+          e.preventDefault();
+          if (!state.spaceHeld) {
+            state.spaceHeld = true;
+            viewportEl.classList.add('space-ready');
+            redrawAnnotations();
+          }
+          return;
+        }
+        if (!inInput && e.shiftKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'd') {
+          if (
+            state.selectedIndex !== null &&
+            getPageAnnotations(state.currentPage)[state.selectedIndex]?.tool === 'image'
+          ) {
+            e.preventDefault();
+            duplicateSelectedImage();
+            return;
+          }
+        }
+        if (!inInput && (e.key === 'Delete' || e.key === 'Backspace')) {
+          deleteSelectedItem();
+        }
+      });
+
+      window.addEventListener('keyup', e => {
+        if (e.code === 'Space') {
+          state.spaceHeld = false;
+          viewportEl.classList.remove('space-ready');
+          redrawAnnotations();
+        }
+      });
+
+      // Middle mouse button panning anywhere inside the viewport
+      viewportEl.addEventListener('auxclick', e => {
+        if (e.button === 1) e.preventDefault();
+      });
+
+      viewportEl.addEventListener(
+        'pointerdown',
+        e => {
+          if (e.button === 1) {
+            e.preventDefault();
+            state.panning = true;
+            state.panStart = {
+              x: e.clientX,
+              y: e.clientY,
+              scrollLeft: viewportEl.scrollLeft,
+              scrollTop: viewportEl.scrollTop,
+            };
+            viewportEl.classList.add('panning');
+            viewportEl.setPointerCapture(e.pointerId);
+          }
+        },
+        true,
+      );
+
+      viewportEl.addEventListener(
+        'pointermove',
+        e => {
+          if (!state.panning || !state.panStart) return;
+          viewportEl.scrollLeft = state.panStart.scrollLeft - (e.clientX - state.panStart.x);
+          viewportEl.scrollTop = state.panStart.scrollTop - (e.clientY - state.panStart.y);
+        },
+        true,
+      );
+
+      function stopPanning(e) {
+        if (!state.panning) return;
+        state.panning = false;
+        state.panStart = null;
+        viewportEl.classList.remove('panning');
+        if (e && viewportEl.hasPointerCapture && viewportEl.hasPointerCapture(e.pointerId)) {
+          viewportEl.releasePointerCapture(e.pointerId);
+        }
+      }
+      viewportEl.addEventListener('pointerup', stopPanning, true);
+      viewportEl.addEventListener('pointercancel', stopPanning, true);
+
       drawCanvas.addEventListener('pointerdown', e => {
+        if (e.button === 1) return;
         if (!state.pdfDoc) return;
+
         if (state.eyedropper) {
           pickColorAt(e);
           state.eyedropper = false;
@@ -658,10 +1005,80 @@
           setStatus(`${t('colorPicked')} ${state.color}`);
           return;
         }
-        drawCanvas.setPointerCapture(e.pointerId);
+
         const pt = getNormPt(e);
+
+        // When holding Space: move selected image (if clicked on it) without resizing, else pan viewport
+        if (state.spaceHeld) {
+          const hitIdx = hitTestItem(pt);
+          if (hitIdx >= 0 && getPageAnnotations(state.currentPage)[hitIdx]?.tool === 'image') {
+            state.selectedIndex = hitIdx;
+            pushUndo(state.currentPage);
+            const item = getPageAnnotations(state.currentPage)[hitIdx];
+            state.draggingItem = hitIdx;
+            state.dragOffset = { x: pt.x - item.x, y: pt.y - item.y };
+            drawCanvas.setPointerCapture(e.pointerId);
+            redrawAnnotations();
+            return;
+          }
+          state.panning = true;
+          state.panStart = {
+            x: e.clientX,
+            y: e.clientY,
+            scrollLeft: viewportEl.scrollLeft,
+            scrollTop: viewportEl.scrollTop,
+          };
+          viewportEl.classList.add('panning');
+          viewportEl.setPointerCapture(e.pointerId);
+          return;
+        }
+
+        if (state.tool === 'text') {
+          const text = prompt(t('enterTextPrompt'));
+          if (!text) return;
+          pushUndo(state.currentPage);
+          getPageAnnotations(state.currentPage).push({
+            tool: 'text',
+            x: pt.x,
+            y: pt.y,
+            text,
+            fontSize: Math.max(12, state.size * 5),
+            color: state.color,
+            opacity: state.opacity,
+          });
+          redrawAnnotations();
+          scheduleAutoBackup();
+          return;
+        }
+
+        // Without Space: dragging corners resizes selected image
+        const handle = hitHandle(e);
+        if (handle) {
+          pushUndo(state.currentPage);
+          state.resizingHandle = handle;
+          drawCanvas.setPointerCapture(e.pointerId);
+          return;
+        }
+
+        if (state.tool === 'select') {
+          const hitIdx = hitTestItem(pt);
+          state.selectedIndex = hitIdx >= 0 ? hitIdx : null;
+          if (hitIdx >= 0) {
+            pushUndo(state.currentPage);
+            const item = getPageAnnotations(state.currentPage)[hitIdx];
+            state.draggingItem = hitIdx;
+            state.dragOffset = {
+              x: pt.x - (item.x ?? item.x1),
+              y: pt.y - (item.y ?? item.y1),
+            };
+            drawCanvas.setPointerCapture(e.pointerId);
+          }
+          redrawAnnotations();
+          return;
+        }
+
+        drawCanvas.setPointerCapture(e.pointerId);
         state.drawing = true;
-        state.startPt = pt;
         pushUndo(state.currentPage);
 
         if (state.tool === 'pen' || state.tool === 'highlighter' || state.tool === 'eraser') {
@@ -688,12 +1105,72 @@
       });
 
       drawCanvas.addEventListener('pointermove', e => {
+        if (state.panning && state.panStart) {
+          viewportEl.scrollLeft = state.panStart.scrollLeft - (e.clientX - state.panStart.x);
+          viewportEl.scrollTop = state.panStart.scrollTop - (e.clientY - state.panStart.y);
+          return;
+        }
         if (state.eyedropper && state.pdfDoc) {
           pickColorAt(e);
           return;
         }
-        if (!state.drawing || !state.currentShape) return;
         const pt = getNormPt(e);
+
+        // Resize selected image (no lower limit restriction)
+        if (!state.spaceHeld && state.resizingHandle && state.selectedIndex !== null) {
+          const item = getPageAnnotations(state.currentPage)[state.selectedIndex];
+          if (item && item.tool === 'image') {
+            const minDim = 0.001;
+            const aspect = (item.origH || item.h) / (item.origW || item.w || 1);
+            const right = item.x + item.w;
+            const bottom = item.y + item.h;
+            if (state.resizingHandle === 'se') {
+              item.w = Math.max(minDim, pt.x - item.x);
+              item.h = item.w * aspect;
+            } else if (state.resizingHandle === 'nw') {
+              const newW = Math.max(minDim, right - pt.x);
+              item.x = right - newW;
+              item.w = newW;
+              item.h = newW * aspect;
+              item.y = bottom - item.h;
+            } else if (state.resizingHandle === 'ne') {
+              item.w = Math.max(minDim, pt.x - item.x);
+              item.h = item.w * aspect;
+              item.y = bottom - item.h;
+            } else if (state.resizingHandle === 'sw') {
+              const newW = Math.max(minDim, right - pt.x);
+              item.x = right - newW;
+              item.w = newW;
+              item.h = newW * aspect;
+            }
+            redrawAnnotations();
+          }
+          return;
+        }
+
+        if (state.draggingItem !== null && state.dragOffset) {
+          const item = getPageAnnotations(state.currentPage)[state.draggingItem];
+          if (item) {
+            if (item.tool === 'image') {
+              item.x = pt.x - state.dragOffset.x;
+              item.y = pt.y - state.dragOffset.y;
+            } else if (item.tool === 'text') {
+              item.x = pt.x - state.dragOffset.x;
+              item.y = pt.y - state.dragOffset.y;
+            } else if (item.tool === 'cover') {
+              const w = item.x2 - item.x1;
+              const h = item.y2 - item.y1;
+              item.x1 = pt.x - state.dragOffset.x;
+              item.y1 = pt.y - state.dragOffset.y;
+              item.x2 = item.x1 + w;
+              item.y2 = item.y1 + h;
+            }
+            redrawAnnotations();
+          }
+          return;
+        }
+
+        if (!state.drawing || !state.currentShape) return;
         if (state.currentShape.points) {
           state.currentShape.points.push(pt);
         } else {
@@ -704,6 +1181,23 @@
       });
 
       function endDrawing() {
+        if (state.panning) {
+          state.panning = false;
+          state.panStart = null;
+          viewportEl.classList.remove('panning');
+          return;
+        }
+        if (state.resizingHandle) {
+          state.resizingHandle = null;
+          scheduleAutoBackup();
+          return;
+        }
+        if (state.draggingItem !== null) {
+          state.draggingItem = null;
+          state.dragOffset = null;
+          scheduleAutoBackup();
+          return;
+        }
         if (!state.drawing) return;
         state.drawing = false;
         if (state.currentShape) {
@@ -718,6 +1212,170 @@
       drawCanvas.addEventListener('pointercancel', endDrawing);
       drawCanvas.addEventListener('pointerleave', () => {
         if (state.eyedropper) loupe.style.display = 'none';
+      });
+
+      function deleteSelectedItem() {
+        if (state.selectedIndex === null) return;
+        pushUndo(state.currentPage);
+        getPageAnnotations(state.currentPage).splice(state.selectedIndex, 1);
+        state.selectedIndex = null;
+        redrawAnnotations();
+        scheduleAutoBackup();
+      }
+
+      document.getElementById('delete-selected-btn').addEventListener('click', deleteSelectedItem);
+
+      let editingTextIndex = null;
+
+      function openTextEditor(pageNum, index) {
+        const item = getPageAnnotations(pageNum)[index];
+        if (!item || item.tool !== 'text') return;
+        editingTextIndex = index;
+        document.getElementById('text-content-input').value = item.text;
+        document.getElementById('text-size-input').value = item.fontSize || 16;
+        document.getElementById('text-dialog').showModal();
+      }
+
+      drawCanvas.addEventListener('dblclick', e => {
+        const pt = getNormPt(e);
+        const list = getPageAnnotations(state.currentPage);
+        for (let i = list.length - 1; i >= 0; i--) {
+          const it = list[i];
+          if (it.tool === 'text' && Math.hypot(it.x - pt.x, it.y - pt.y) < 0.05) {
+            openTextEditor(state.currentPage, i);
+            break;
+          }
+        }
+      });
+
+      document.getElementById('text-form').addEventListener('submit', e => {
+        e.preventDefault();
+        if (editingTextIndex === null) return;
+        const item = getPageAnnotations(state.currentPage)[editingTextIndex];
+        if (!item) return;
+        pushUndo(state.currentPage);
+        item.text = document.getElementById('text-content-input').value;
+        item.fontSize = Number(document.getElementById('text-size-input').value) || 16;
+        item.color = state.color;
+        editingTextIndex = null;
+        document.getElementById('text-dialog').close();
+        redrawAnnotations();
+        scheduleAutoBackup();
+      });
+
+      document.getElementById('delete-text-btn').addEventListener('click', () => {
+        if (editingTextIndex === null) return;
+        pushUndo(state.currentPage);
+        getPageAnnotations(state.currentPage).splice(editingTextIndex, 1);
+        editingTextIndex = null;
+        document.getElementById('text-dialog').close();
+        redrawAnnotations();
+        scheduleAutoBackup();
+      });
+
+      document.getElementById('cancel-text-btn').addEventListener('click', () => {
+        editingTextIndex = null;
+        document.getElementById('text-dialog').close();
+      });
+
+      function addImageFileToPage(file, useNaturalSize = false, statusKey = 'imageAdded') {
+        if (!file) return;
+        if (!state.pdfDoc) {
+          setStatus(t('openPdfFirst'));
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+          const rawDataUrl = reader.result;
+          const img = new Image();
+          img.onload = () => {
+            let finalDataUrl = rawDataUrl;
+            let finalMime = file.type;
+
+            if (finalMime !== 'image/png' && finalMime !== 'image/jpeg') {
+              const tmp = document.createElement('canvas');
+              tmp.width = img.naturalWidth || img.width;
+              tmp.height = img.naturalHeight || img.height;
+              tmp.getContext('2d').drawImage(img, 0, 0);
+              finalDataUrl = tmp.toDataURL('image/png');
+              finalMime = 'image/png';
+            }
+
+            const natW = img.naturalWidth || img.width || 100;
+            const natH = img.naturalHeight || img.height || 100;
+            const pageW = pdfCanvas.width || 800;
+            const pageH = pdfCanvas.height || 1000;
+
+            let w, h;
+            if (useNaturalSize) {
+              w = natW / pageW;
+              h = natH / pageH;
+              const maxFrac = 0.92;
+              const scaleFit = Math.min(1, maxFrac / Math.max(w, 0.001), maxFrac / Math.max(h, 0.001));
+              w *= scaleFit;
+              h *= scaleFit;
+            } else {
+              const ratio = natH / natW;
+              w = 0.25;
+              h = Math.min(0.6, w * ratio);
+            }
+
+            const id = 'img_' + Math.random().toString(36).slice(2);
+            imageCache.set(id, img);
+            pushUndo(state.currentPage);
+            const list = getPageAnnotations(state.currentPage);
+            list.push({
+              id,
+              tool: 'image',
+              src: finalDataUrl,
+              mime: finalMime,
+              x: 0.05,
+              y: 0.05,
+              w,
+              h,
+              origW: w,
+              origH: h,
+              opacity: state.opacity,
+            });
+            state.selectedIndex = list.length - 1;
+            state.tool = 'select';
+            document.querySelectorAll('[data-tool]').forEach(b => {
+              b.classList.toggle('active', b.dataset.tool === 'select');
+            });
+            redrawAnnotations();
+            scheduleAutoBackup();
+            setStatus(t(statusKey));
+          };
+          img.src = rawDataUrl;
+        };
+        reader.readAsDataURL(file);
+      }
+
+      document.getElementById('insert-img-btn').addEventListener('click', () => {
+        document.getElementById('image-input').click();
+      });
+
+      document.getElementById('image-input').addEventListener('change', e => {
+        const file = e.target.files?.[0];
+        if (file) addImageFileToPage(file, false, 'imageAdded');
+        e.target.value = '';
+      });
+
+      window.addEventListener('paste', e => {
+        const tag = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : '';
+        if (tag === 'input' || tag === 'textarea' || (e.target && e.target.isContentEditable)) return;
+        const items = e.clipboardData?.items;
+        if (!items) return;
+        for (const item of items) {
+          if (item.type && item.type.startsWith('image/')) {
+            const file = item.getAsFile();
+            if (file) {
+              e.preventDefault();
+              addImageFileToPage(file, true, 'imagePasted');
+              break;
+            }
+          }
+        }
       });
 
       function hexToRgbNorm(hex) {
@@ -761,6 +1419,73 @@
 
           for (const item of items) {
             if (item.tool === 'eraser') continue;
+
+            if (item.tool === 'image' && item.src) {
+              const imgBytes = await (await fetch(item.src)).arrayBuffer();
+              const embedded =
+                item.mime === 'image/png' ? await pdfDoc.embedPng(imgBytes) : await pdfDoc.embedJpg(imgBytes);
+              const a = mapNormToPage(item.x, item.y + item.h, box, angle);
+              const b = mapNormToPage(item.x + item.w, item.y, box, angle);
+              page.drawImage(embedded, {
+                x: Math.min(a.x, b.x),
+                y: Math.min(a.y, b.y),
+                width: Math.abs(b.x - a.x),
+                height: Math.abs(b.y - a.y),
+                opacity: item.opacity ?? 1,
+              });
+              continue;
+            }
+
+            if (item.tool === 'cover') {
+              const a = mapNormToPage(Math.min(item.x1, item.x2), Math.max(item.y1, item.y2), box, angle);
+              const b = mapNormToPage(Math.max(item.x1, item.x2), Math.min(item.y1, item.y2), box, angle);
+              page.drawRectangle({
+                x: Math.min(a.x, b.x),
+                y: Math.min(a.y, b.y),
+                width: Math.abs(b.x - a.x),
+                height: Math.abs(b.y - a.y),
+                color: hexToRgbNorm(item.color),
+                opacity: 1,
+              });
+              continue;
+            }
+
+            if (item.tool === 'text' && item.text) {
+              const hasArabic = /[\u0600-\u06FF]/.test(item.text);
+              const pt = mapNormToPage(item.x, item.y, box, angle);
+              if (!hasArabic && PDFLib.StandardFonts) {
+                const font = await pdfDoc.embedFont(PDFLib.StandardFonts.Helvetica);
+                page.drawText(item.text, {
+                  x: pt.x,
+                  y: pt.y - (item.fontSize || 16),
+                  size: item.fontSize || 16,
+                  font,
+                  color: hexToRgbNorm(item.color),
+                  opacity: item.opacity ?? 1,
+                });
+              } else {
+                const tmp = document.createElement('canvas');
+                const tctx = tmp.getContext('2d');
+                const scalePng = 3;
+                const fs = (item.fontSize || 16) * scalePng;
+                tctx.font = `${fs}px system-ui, "Segoe UI", Tahoma, sans-serif`;
+                const metrics = tctx.measureText(item.text);
+                tmp.width = Math.max(20, Math.ceil(metrics.width + 16));
+                tmp.height = Math.ceil(fs * 1.45);
+                tctx.font = `${fs}px system-ui, "Segoe UI", Tahoma, sans-serif`;
+                tctx.fillStyle = hexToRgba(item.color, item.opacity ?? 1);
+                tctx.textBaseline = 'top';
+                tctx.direction = 'rtl';
+                tctx.fillText(item.text, 8, 4);
+                const pngBytes = await (await fetch(tmp.toDataURL('image/png'))).arrayBuffer();
+                const img = await pdfDoc.embedPng(pngBytes);
+                const drawW = tmp.width / scalePng;
+                const drawH = tmp.height / scalePng;
+                page.drawImage(img, { x: pt.x, y: pt.y - drawH, width: drawW, height: drawH });
+              }
+              continue;
+            }
+
             const color = hexToRgbNorm(item.color);
             const opacity = item.tool === 'highlighter' ? Math.min(item.opacity, 0.35) : item.opacity;
             const thickness = ((item.tool === 'highlighter' ? item.size * 4 : item.size) / 600) * scaleRef;
@@ -840,6 +1565,7 @@
           state.annotations = {};
           state.undoStack = {};
           state.redoStack = {};
+          state.selectedIndex = null;
           await loadPDFBuffer(edited.buffer, data.project.name, true);
           await fetchProjects();
           setStatus(t('savedVersionStatus')(data.savedFilename));
@@ -924,12 +1650,23 @@
         state.opacity = Number(e.target.value);
       });
 
+      document.getElementById('zoom-in-btn').addEventListener('click', async () => {
+        state.scale = Math.min(3, Number((state.scale + 0.15).toFixed(2)));
+        await renderPage(state.currentPage);
+      });
+
+      document.getElementById('zoom-out-btn').addEventListener('click', async () => {
+        state.scale = Math.max(0.6, Number((state.scale - 0.15).toFixed(2)));
+        await renderPage(state.currentPage);
+      });
+
       document.getElementById('undo-btn').addEventListener('click', () => {
         const stack = state.undoStack[state.currentPage];
         if (!stack || !stack.length) return;
         state.redoStack[state.currentPage] = state.redoStack[state.currentPage] || [];
         state.redoStack[state.currentPage].push(JSON.parse(JSON.stringify(getPageAnnotations(state.currentPage))));
         state.annotations[state.currentPage] = stack.pop();
+        state.selectedIndex = null;
         redrawAnnotations();
       });
 
@@ -939,6 +1676,7 @@
         state.undoStack[state.currentPage] = state.undoStack[state.currentPage] || [];
         state.undoStack[state.currentPage].push(JSON.parse(JSON.stringify(getPageAnnotations(state.currentPage))));
         state.annotations[state.currentPage] = stack.pop();
+        state.selectedIndex = null;
         redrawAnnotations();
       });
 
