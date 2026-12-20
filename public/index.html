@@ -1,0 +1,1085 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PDF Editor — Eyedropper &amp; Versions</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+    <style>
+      :root {
+        --bg: #0f1218;
+        --panel: #171c26;
+        --panel-2: #1f2633;
+        --text: #e6ecf5;
+        --muted: #9aa7bd;
+        --accent: #3b82f6;
+        --border: #2c3547;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family:
+          system-ui,
+          -apple-system,
+          'Segoe UI',
+          Tahoma,
+          sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        display: flex;
+        flex-direction: column;
+        height: 100vh;
+        overflow: hidden;
+      }
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+        padding: 10px 14px;
+        background: var(--panel);
+        border-bottom: 1px solid var(--border);
+      }
+      button,
+      input[type='text'],
+      input[type='range'] {
+        font-family: inherit;
+      }
+      button {
+        background: var(--panel-2);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 7px 11px;
+        cursor: pointer;
+        font-size: 13px;
+      }
+      button:hover {
+        border-color: var(--accent);
+      }
+      button.active {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #fff;
+      }
+      button.primary {
+        background: #16a34a;
+        border-color: #16a34a;
+        color: #fff;
+      }
+      button.danger {
+        background: #991b1b;
+        border-color: #b91c1c;
+        color: #fff;
+      }
+      .sep {
+        width: 1px;
+        height: 24px;
+        background: var(--border);
+        margin: 0 2px;
+      }
+      .layout {
+        display: flex;
+        flex: 1;
+        min-height: 0;
+      }
+      aside {
+        width: 310px;
+        background: var(--panel);
+        border-inline-start: 1px solid var(--border);
+        padding: 12px;
+        overflow-y: auto;
+      }
+      main {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        overflow: auto;
+        padding: 16px;
+        position: relative;
+      }
+      .stage-wrap {
+        position: relative;
+        box-shadow: 0 12px 35px rgba(0, 0, 0, 0.45);
+        background: #fff;
+        line-height: 0;
+      }
+      #pdf-canvas {
+        display: block;
+      }
+      #draw-canvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        touch-action: none;
+      }
+      #loupe {
+        position: fixed;
+        width: 110px;
+        height: 110px;
+        border-radius: 50%;
+        border: 3px solid #fff;
+        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6);
+        pointer-events: none;
+        display: none;
+        z-index: 999;
+        background-repeat: no-repeat;
+      }
+      .project-card {
+        background: var(--panel-2);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 10px;
+        margin-bottom: 10px;
+      }
+      .project-title {
+        font-weight: 700;
+        font-size: 14px;
+        margin-bottom: 4px;
+      }
+      .project-meta {
+        font-size: 12px;
+        color: var(--muted);
+        margin-bottom: 8px;
+      }
+      .project-actions {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .status {
+        font-size: 12px;
+        color: var(--muted);
+        margin-inline-start: auto;
+      }
+      dialog {
+        background: var(--panel);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 16px;
+        max-width: 540px;
+        width: 92vw;
+      }
+      dialog::backdrop {
+        background: rgba(0, 0, 0, 0.65);
+      }
+      .file-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 8px;
+        border-bottom: 1px solid var(--border);
+        gap: 8px;
+      }
+      .dl-btn {
+        padding: 6px 10px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        color: var(--text);
+        text-decoration: none;
+        font-size: 13px;
+        background: var(--panel-2);
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <label>
+        <button type="button" id="open-file-btn" data-i18n="openPdf">Open PDF</button>
+        <input type="file" id="file-input" accept="application/pdf" hidden />
+      </label>
+
+      <div class="sep"></div>
+
+      <button type="button" data-tool="pen" class="active" data-i18n="pen">Pen</button>
+      <button type="button" data-tool="highlighter" data-i18n="highlighter">Highlighter</button>
+      <button type="button" data-tool="rect" data-i18n="rect">Rectangle</button>
+      <button type="button" data-tool="circle" data-i18n="circle">Circle</button>
+      <button type="button" data-tool="line" data-i18n="line">Line</button>
+      <button type="button" data-tool="arrow" data-i18n="arrow">Arrow</button>
+      <button type="button" data-tool="eraser" data-i18n="eraser">Eraser</button>
+      <button type="button" id="eyedropper-btn" data-i18n="eyedropper">Eyedropper</button>
+
+      <input type="color" id="color-input" value="#e11d48" title="Color" />
+      <label style="font-size: 12px"
+        ><span data-i18n="size">Size</span> <input type="range" id="size-input" min="1" max="30" value="3"
+      /></label>
+      <label style="font-size: 12px"
+        ><span data-i18n="opacity">Opacity</span>
+        <input type="range" id="opacity-input" min="0.1" max="1" step="0.05" value="1"
+      /></label>
+
+      <div class="sep"></div>
+
+      <button type="button" id="undo-btn" data-i18n="undo">Undo</button>
+      <button type="button" id="redo-btn" data-i18n="redo">Redo</button>
+      <button type="button" id="prev-page" data-i18n="prev">Prev</button>
+      <span id="page-info" style="font-size: 13px">0 / 0</span>
+      <button type="button" id="next-page" data-i18n="next">Next</button>
+
+      <div class="sep"></div>
+
+      <button type="button" class="primary" id="save-server-btn" data-i18n="saveManual">Save Version</button>
+      <button type="button" id="download-local-btn" data-i18n="downloadPdf">Download PDF</button>
+      <button type="button" id="lang-toggle-btn">العربية</button>
+
+      <span class="status" id="status-text" data-i18n="ready">Ready</span>
+    </header>
+
+    <div class="layout">
+      <aside>
+        <h3 style="margin: 0 0 10px; font-size: 15px" data-i18n="savedProjects">Saved Projects</h3>
+        <div id="projects-list"></div>
+      </aside>
+
+      <main>
+        <div class="stage-wrap" id="stage-wrap" style="display: none">
+          <canvas id="pdf-canvas"></canvas>
+          <canvas id="draw-canvas"></canvas>
+        </div>
+      </main>
+    </div>
+
+    <div id="loupe"></div>
+
+    <dialog id="name-dialog">
+      <form method="dialog" id="name-form">
+        <h3 style="margin-top: 0" data-i18n="nameProjectTitle">Name Project (Once)</h3>
+        <input
+          type="text"
+          id="project-name-input"
+          placeholder="e.g. Chemistry Notes"
+          style="
+            width: 100%;
+            padding: 8px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            background: var(--panel-2);
+            color: var(--text);
+          "
+          required
+        />
+        <div style="margin-top: 12px; display: flex; gap: 8px; justify-content: flex-end">
+          <button type="button" id="cancel-name-btn" data-i18n="cancel">Cancel</button>
+          <button type="submit" class="primary" data-i18n="save">Save</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="details-dialog">
+      <h3 id="details-title" style="margin-top: 0" data-i18n="projectDetails">Project Details</h3>
+      <div id="details-body"></div>
+      <div style="margin-top: 12px; text-align: end">
+        <button type="button" id="close-details-btn" data-i18n="close">Close</button>
+      </div>
+    </dialog>
+
+    <script>
+      const I18N = {
+        en: {
+          pageTitle: 'PDF Editor — Eyedropper & Versions',
+          langSwitch: 'العربية',
+          openPdf: 'Open PDF',
+          pen: 'Pen',
+          highlighter: 'Highlighter',
+          rect: 'Rectangle',
+          circle: 'Circle',
+          line: 'Line',
+          arrow: 'Arrow',
+          eraser: 'Eraser',
+          eyedropper: 'Eyedropper',
+          size: 'Size',
+          opacity: 'Opacity',
+          undo: 'Undo',
+          redo: 'Redo',
+          prev: 'Prev',
+          next: 'Next',
+          saveManual: 'Save Version',
+          downloadPdf: 'Download PDF',
+          ready: 'Ready',
+          savedProjects: 'Saved Projects',
+          nameProjectTitle: 'Name Project (Once)',
+          namePlaceholder: 'e.g. Chemistry Notes',
+          cancel: 'Cancel',
+          save: 'Save',
+          projectDetails: 'Project Details',
+          close: 'Close',
+          openLatest: 'Open Latest',
+          details: 'Details',
+          delete: 'Delete',
+          open: 'Open',
+          download: 'Download',
+          originalFile: 'Original (Before Edit)',
+          versionPrefix: 'Version',
+          autoBackupLabel: 'Auto Backup',
+          autoBackupStatus: 'Auto-backup saved',
+          openedLocal: 'Local PDF opened',
+          colorPicked: 'Picked color:',
+          savingServer: 'Saving to server...',
+          savedVersionStatus: fn => `Saved ${fn}`,
+          failedOpen: 'Failed to open file',
+          openedProjectFile: (name, fn) => `Opened ${name} (${fn})`,
+          versionsMeta: (v, fn) => `Versions: V${v} • Latest: ${fn}`,
+          detailsTitle: name => `Details: ${name}`,
+        },
+        ar: {
+          pageTitle: 'معدّل PDF — قطارة ألوان وإصدارات',
+          langSwitch: 'English',
+          openPdf: 'فتح PDF',
+          pen: 'قلم',
+          highlighter: 'تمييز',
+          rect: 'مستطيل',
+          circle: 'دائرة',
+          line: 'خط',
+          arrow: 'سهم',
+          eraser: 'ممحاة',
+          eyedropper: 'قطارة',
+          size: 'سمك',
+          opacity: 'شفافية',
+          undo: 'تراجع',
+          redo: 'إعادة',
+          prev: 'السابق',
+          next: 'التالي',
+          saveManual: 'حفظ يدوي بالسيرفر',
+          downloadPdf: 'تنزيل PDF',
+          ready: 'جاهز',
+          savedProjects: 'المشاريع المحفوظة',
+          nameProjectTitle: 'تسمية المشروع (مرة واحدة)',
+          namePlaceholder: 'مثال: ملخص الكيمياء',
+          cancel: 'إلغاء',
+          save: 'حفظ',
+          projectDetails: 'تفاصيل المشروع',
+          close: 'إغلاق',
+          openLatest: 'فتح الأحدث',
+          details: 'تفاصيل',
+          delete: 'حذف',
+          open: 'فتح',
+          download: 'تحميل',
+          originalFile: 'الأصلي (قبل التعديل)',
+          versionPrefix: 'إصدار',
+          autoBackupLabel: 'نسخة احتياطية تلقائية',
+          autoBackupStatus: 'تم الحفظ الاحتياطي تلقائياً',
+          openedLocal: 'تم فتح الملف المحلي',
+          colorPicked: 'تم التقاط اللون:',
+          savingServer: 'جاري الحفظ في السيرفر...',
+          savedVersionStatus: fn => `تم حفظ ${fn} بنجاح`,
+          failedOpen: 'تعذر فتح الملف',
+          openedProjectFile: (name, fn) => `تم فتح ${name} (${fn})`,
+          versionsMeta: (v, fn) => `الإصدارات: V${v} • الملف الأحدث: ${fn}`,
+          detailsTitle: name => `تفاصيل: ${name}`,
+        },
+      };
+
+      const savedLang = localStorage.getItem('pdf_editor_lang');
+      let currentLang = savedLang === 'ar' ? 'ar' : 'en';
+
+      function t(key) {
+        return I18N[currentLang][key] ?? I18N.en[key] ?? key;
+      }
+
+      function applyLanguage(lang) {
+        currentLang = lang === 'ar' ? 'ar' : 'en';
+        localStorage.setItem('pdf_editor_lang', currentLang);
+        document.documentElement.lang = currentLang;
+        document.documentElement.dir = currentLang === 'ar' ? 'rtl' : 'ltr';
+        document.title = t('pageTitle');
+
+        document.querySelectorAll('[data-i18n]').forEach(el => {
+          const key = el.dataset.i18n;
+          const val = t(key);
+          if (typeof val === 'string') el.textContent = val;
+        });
+
+        document.getElementById('lang-toggle-btn').textContent = t('langSwitch');
+        document.getElementById('project-name-input').placeholder = t('namePlaceholder');
+        renderProjectsList();
+      }
+
+      document.getElementById('lang-toggle-btn').addEventListener('click', () => {
+        applyLanguage(currentLang === 'en' ? 'ar' : 'en');
+      });
+
+      if (typeof pdfjsLib !== 'undefined') {
+        pdfjsLib.GlobalWorkerOptions.workerSrc =
+          'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      }
+
+      const state = {
+        pdfBytes: null,
+        originalPdfBytes: null,
+        pdfDoc: null,
+        totalPages: 0,
+        currentPage: 1,
+        scale: 1.35,
+        fileName: 'document',
+        projectId: null,
+        projectName: null,
+        tool: 'pen',
+        color: '#e11d48',
+        size: 3,
+        opacity: 1,
+        eyedropper: false,
+        drawing: false,
+        startPt: null,
+        currentShape: null,
+        annotations: {},
+        undoStack: {},
+        redoStack: {},
+        isSaving: false,
+        backupTimer: null,
+      };
+
+      const pdfCanvas = document.getElementById('pdf-canvas');
+      const pdfCtx = pdfCanvas.getContext('2d');
+      const drawCanvas = document.getElementById('draw-canvas');
+      const drawCtx = drawCanvas.getContext('2d');
+      const stageWrap = document.getElementById('stage-wrap');
+      const loupe = document.getElementById('loupe');
+      const statusText = document.getElementById('status-text');
+
+      function setStatus(msg) {
+        statusText.textContent = msg;
+      }
+
+      function clearBackupTimer() {
+        if (state.backupTimer) {
+          clearTimeout(state.backupTimer);
+          state.backupTimer = null;
+        }
+      }
+
+      function scheduleAutoBackup() {
+        if (!state.pdfBytes || !state.projectId) return;
+        clearBackupTimer();
+        state.backupTimer = setTimeout(async () => {
+          try {
+            const edited = await buildEditedPDFBytes();
+            const fd = new FormData();
+            fd.append('mode', 'backup');
+            fd.append('projectId', state.projectId);
+            fd.append('editedFile', new Blob([edited], { type: 'application/pdf' }), 'backup.pdf');
+            const res = await fetch('/api/projects/save', { method: 'POST', body: fd });
+            if (res.ok) {
+              setStatus(t('autoBackupStatus'));
+              await fetchProjects();
+            }
+          } catch (_) {}
+        }, 2500);
+      }
+
+      async function loadPDFBuffer(arrayBuffer, originalName, keepProject = false) {
+        clearBackupTimer();
+        const bytesCopy = new Uint8Array(arrayBuffer.slice(0));
+        state.pdfBytes = bytesCopy;
+        if (!keepProject) {
+          state.originalPdfBytes = new Uint8Array(arrayBuffer.slice(0));
+          state.projectId = null;
+          state.projectName = null;
+        }
+        state.fileName = (originalName || 'document').replace(/\.pdf$/i, '') || 'document';
+        state.annotations = {};
+        state.undoStack = {};
+        state.redoStack = {};
+        state.currentPage = 1;
+
+        if (typeof pdfjsLib !== 'undefined') {
+          const loadingTask = pdfjsLib.getDocument({ data: bytesCopy.slice(0) });
+          state.pdfDoc = await loadingTask.promise;
+          state.totalPages = state.pdfDoc.numPages;
+          stageWrap.style.display = 'inline-block';
+          await renderPage(state.currentPage);
+        }
+        updatePageInfo();
+      }
+
+      function updatePageInfo() {
+        document.getElementById('page-info').textContent = state.totalPages
+          ? `${state.currentPage} / ${state.totalPages}`
+          : '0 / 0';
+      }
+
+      function getPageAnnotations(pageNum) {
+        if (!state.annotations[pageNum]) state.annotations[pageNum] = [];
+        return state.annotations[pageNum];
+      }
+
+      function pushUndo(pageNum) {
+        if (!state.undoStack[pageNum]) state.undoStack[pageNum] = [];
+        state.undoStack[pageNum].push(JSON.parse(JSON.stringify(getPageAnnotations(pageNum))));
+        state.redoStack[pageNum] = [];
+      }
+
+      async function renderPage(pageNum) {
+        if (!state.pdfDoc) return;
+        const page = await state.pdfDoc.getPage(pageNum);
+        const viewport = page.getViewport({ scale: state.scale });
+
+        pdfCanvas.width = Math.round(viewport.width);
+        pdfCanvas.height = Math.round(viewport.height);
+        drawCanvas.width = Math.round(viewport.width);
+        drawCanvas.height = Math.round(viewport.height);
+
+        await page.render({ canvasContext: pdfCtx, viewport }).promise;
+        redrawAnnotations();
+        updatePageInfo();
+      }
+
+      function hexToRgba(hex, alpha) {
+        const clean = hex.replace('#', '');
+        const r = parseInt(clean.slice(0, 2), 16) || 0;
+        const g = parseInt(clean.slice(2, 4), 16) || 0;
+        const b = parseInt(clean.slice(4, 6), 16) || 0;
+        return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+      }
+
+      function drawItem(ctx, item, w, h) {
+        ctx.save();
+        if (item.tool === 'eraser') {
+          ctx.globalCompositeOperation = 'destination-out';
+          ctx.strokeStyle = 'rgba(0,0,0,1)';
+          ctx.lineWidth = item.size * 3;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.beginPath();
+          item.points.forEach((p, i) => {
+            const x = p.x * w,
+              y = p.y * h;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          });
+          ctx.stroke();
+          ctx.restore();
+          return;
+        }
+
+        const alpha = item.tool === 'highlighter' ? Math.min(item.opacity, 0.35) : item.opacity;
+        ctx.strokeStyle = hexToRgba(item.color, alpha);
+        ctx.fillStyle = hexToRgba(item.color, alpha);
+        ctx.lineWidth = item.tool === 'highlighter' ? item.size * 4 : item.size;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        if (item.tool === 'pen' || item.tool === 'highlighter') {
+          ctx.beginPath();
+          item.points.forEach((p, i) => {
+            const x = p.x * w,
+              y = p.y * h;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          });
+          ctx.stroke();
+        } else if (item.tool === 'line' || item.tool === 'arrow') {
+          const x1 = item.x1 * w,
+            y1 = item.y1 * h,
+            x2 = item.x2 * w,
+            y2 = item.y2 * h;
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+          if (item.tool === 'arrow') {
+            const ang = Math.atan2(y2 - y1, x2 - x1);
+            const head = Math.max(10, item.size * 3);
+            ctx.beginPath();
+            ctx.moveTo(x2, y2);
+            ctx.lineTo(x2 - head * Math.cos(ang - 0.5), y2 - head * Math.sin(ang - 0.5));
+            ctx.moveTo(x2, y2);
+            ctx.lineTo(x2 - head * Math.cos(ang + 0.5), y2 - head * Math.sin(ang + 0.5));
+            ctx.stroke();
+          }
+        } else if (item.tool === 'rect') {
+          const x = Math.min(item.x1, item.x2) * w;
+          const y = Math.min(item.y1, item.y2) * h;
+          const rw = Math.abs(item.x2 - item.x1) * w;
+          const rh = Math.abs(item.y2 - item.y1) * h;
+          ctx.strokeRect(x, y, rw, rh);
+        } else if (item.tool === 'circle') {
+          const cx = ((item.x1 + item.x2) / 2) * w;
+          const cy = ((item.y1 + item.y2) / 2) * h;
+          const rx = (Math.abs(item.x2 - item.x1) * w) / 2;
+          const ry = (Math.abs(item.y2 - item.y1) * h) / 2;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function redrawAnnotations() {
+        drawCtx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+        const list = getPageAnnotations(state.currentPage);
+        for (const item of list) {
+          drawItem(drawCtx, item, drawCanvas.width, drawCanvas.height);
+        }
+        if (state.currentShape) {
+          drawItem(drawCtx, state.currentShape, drawCanvas.width, drawCanvas.height);
+        }
+      }
+
+      function getNormPt(e) {
+        const rect = drawCanvas.getBoundingClientRect();
+        return {
+          x: Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width)),
+          y: Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height)),
+        };
+      }
+
+      function pickColorAt(e) {
+        const rect = pdfCanvas.getBoundingClientRect();
+        const px = Math.floor(((e.clientX - rect.left) / rect.width) * pdfCanvas.width);
+        const py = Math.floor(((e.clientY - rect.top) / rect.height) * pdfCanvas.height);
+        const pixel = pdfCtx.getImageData(px, py, 1, 1).data;
+        const hex = '#' + [pixel[0], pixel[1], pixel[2]].map(v => v.toString(16).padStart(2, '0')).join('');
+        state.color = hex;
+        document.getElementById('color-input').value = hex;
+
+        loupe.style.display = 'block';
+        loupe.style.left = e.clientX + 16 + 'px';
+        loupe.style.top = e.clientY + 16 + 'px';
+        loupe.style.backgroundImage = `url(${pdfCanvas.toDataURL()})`;
+        loupe.style.backgroundSize = `${rect.width * 3}px ${rect.height * 3}px`;
+        loupe.style.backgroundPosition = `-${(e.clientX - rect.left) * 3 - 55}px -${(e.clientY - rect.top) * 3 - 55}px`;
+        loupe.style.borderColor = hex;
+      }
+
+      drawCanvas.addEventListener('pointerdown', e => {
+        if (!state.pdfDoc) return;
+        if (state.eyedropper) {
+          pickColorAt(e);
+          state.eyedropper = false;
+          loupe.style.display = 'none';
+          document.getElementById('eyedropper-btn').classList.remove('active');
+          setStatus(`${t('colorPicked')} ${state.color}`);
+          return;
+        }
+        drawCanvas.setPointerCapture(e.pointerId);
+        const pt = getNormPt(e);
+        state.drawing = true;
+        state.startPt = pt;
+        pushUndo(state.currentPage);
+
+        if (state.tool === 'pen' || state.tool === 'highlighter' || state.tool === 'eraser') {
+          state.currentShape = {
+            tool: state.tool,
+            color: state.color,
+            size: state.size,
+            opacity: state.opacity,
+            points: [pt],
+          };
+        } else {
+          state.currentShape = {
+            tool: state.tool,
+            color: state.color,
+            size: state.size,
+            opacity: state.opacity,
+            x1: pt.x,
+            y1: pt.y,
+            x2: pt.x,
+            y2: pt.y,
+          };
+        }
+        redrawAnnotations();
+      });
+
+      drawCanvas.addEventListener('pointermove', e => {
+        if (state.eyedropper && state.pdfDoc) {
+          pickColorAt(e);
+          return;
+        }
+        if (!state.drawing || !state.currentShape) return;
+        const pt = getNormPt(e);
+        if (state.currentShape.points) {
+          state.currentShape.points.push(pt);
+        } else {
+          state.currentShape.x2 = pt.x;
+          state.currentShape.y2 = pt.y;
+        }
+        redrawAnnotations();
+      });
+
+      function endDrawing() {
+        if (!state.drawing) return;
+        state.drawing = false;
+        if (state.currentShape) {
+          getPageAnnotations(state.currentPage).push(state.currentShape);
+          state.currentShape = null;
+          redrawAnnotations();
+          scheduleAutoBackup();
+        }
+      }
+
+      drawCanvas.addEventListener('pointerup', endDrawing);
+      drawCanvas.addEventListener('pointercancel', endDrawing);
+      drawCanvas.addEventListener('pointerleave', () => {
+        if (state.eyedropper) loupe.style.display = 'none';
+      });
+
+      function hexToRgbNorm(hex) {
+        const clean = hex.replace('#', '');
+        return PDFLib.rgb(
+          (parseInt(clean.slice(0, 2), 16) || 0) / 255,
+          (parseInt(clean.slice(2, 4), 16) || 0) / 255,
+          (parseInt(clean.slice(4, 6), 16) || 0) / 255,
+        );
+      }
+
+      function mapNormToPage(nx, ny, box, angle) {
+        const rot = ((angle % 360) + 360) % 360;
+        let u = nx,
+          v = 1 - ny;
+        if (rot === 90) {
+          u = ny;
+          v = nx;
+        } else if (rot === 180) {
+          u = 1 - nx;
+          v = ny;
+        } else if (rot === 270) {
+          u = 1 - ny;
+          v = 1 - nx;
+        }
+        return { x: box.x + u * box.width, y: box.y + v * box.height };
+      }
+
+      async function buildEditedPDFBytes() {
+        const { PDFDocument } = PDFLib;
+        const pdfDoc = await PDFDocument.load(state.pdfBytes.slice(0));
+        const pages = pdfDoc.getPages();
+
+        for (let i = 0; i < pages.length; i++) {
+          const items = state.annotations[i + 1] || [];
+          if (!items.length) continue;
+          const page = pages[i];
+          const box = page.getCropBox ? page.getCropBox() : page.getMediaBox();
+          const angle = page.getRotation().angle || 0;
+          const scaleRef = Math.min(box.width, box.height);
+
+          for (const item of items) {
+            if (item.tool === 'eraser') continue;
+            const color = hexToRgbNorm(item.color);
+            const opacity = item.tool === 'highlighter' ? Math.min(item.opacity, 0.35) : item.opacity;
+            const thickness = ((item.tool === 'highlighter' ? item.size * 4 : item.size) / 600) * scaleRef;
+
+            if (item.tool === 'pen' || item.tool === 'highlighter') {
+              for (let p = 1; p < item.points.length; p++) {
+                const a = mapNormToPage(item.points[p - 1].x, item.points[p - 1].y, box, angle);
+                const b = mapNormToPage(item.points[p].x, item.points[p].y, box, angle);
+                page.drawLine({ start: a, end: b, thickness, color, opacity });
+              }
+            } else if (item.tool === 'line' || item.tool === 'arrow') {
+              const a = mapNormToPage(item.x1, item.y1, box, angle);
+              const b = mapNormToPage(item.x2, item.y2, box, angle);
+              page.drawLine({ start: a, end: b, thickness, color, opacity });
+            } else if (item.tool === 'rect') {
+              const a = mapNormToPage(Math.min(item.x1, item.x2), Math.max(item.y1, item.y2), box, angle);
+              const b = mapNormToPage(Math.max(item.x1, item.x2), Math.min(item.y1, item.y2), box, angle);
+              page.drawRectangle({
+                x: Math.min(a.x, b.x),
+                y: Math.min(a.y, b.y),
+                width: Math.abs(b.x - a.x),
+                height: Math.abs(b.y - a.y),
+                borderColor: color,
+                borderWidth: thickness,
+                opacity,
+              });
+            } else if (item.tool === 'circle') {
+              const a = mapNormToPage(item.x1, item.y1, box, angle);
+              const b = mapNormToPage(item.x2, item.y2, box, angle);
+              page.drawEllipse({
+                x: (a.x + b.x) / 2,
+                y: (a.y + b.y) / 2,
+                xScale: Math.abs(b.x - a.x) / 2,
+                yScale: Math.abs(b.y - a.y) / 2,
+                borderColor: color,
+                borderWidth: thickness,
+                opacity,
+              });
+            }
+          }
+        }
+        return await pdfDoc.save();
+      }
+
+      async function performServerSave(newProjectName = null) {
+        if (!state.pdfBytes || state.isSaving) return;
+        state.isSaving = true;
+        try {
+          clearBackupTimer();
+          setStatus(t('savingServer'));
+          const edited = await buildEditedPDFBytes();
+          const fd = new FormData();
+          fd.append('mode', 'manual');
+          fd.append('editedFile', new Blob([edited], { type: 'application/pdf' }), 'edited.pdf');
+
+          if (state.projectId) {
+            fd.append('projectId', state.projectId);
+          } else {
+            const nameToUse = (newProjectName || state.fileName || 'Untitled').trim();
+            fd.append('projectName', nameToUse);
+            if (state.originalPdfBytes) {
+              fd.append(
+                'originalFile',
+                new Blob([state.originalPdfBytes], { type: 'application/pdf' }),
+                'original.pdf',
+              );
+            }
+          }
+
+          const res = await fetch('/api/projects/save', { method: 'POST', body: fd });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Save failed');
+
+          state.projectId = data.project.id;
+          state.projectName = data.project.name;
+          state.pdfBytes = new Uint8Array(edited.slice(0));
+          state.annotations = {};
+          state.undoStack = {};
+          state.redoStack = {};
+          await loadPDFBuffer(edited.buffer, data.project.name, true);
+          await fetchProjects();
+          setStatus(t('savedVersionStatus')(data.savedFilename));
+        } catch (err) {
+          setStatus('Error: ' + err.message);
+        } finally {
+          state.isSaving = false;
+        }
+      }
+
+      document.getElementById('save-server-btn').addEventListener('click', () => {
+        if (!state.pdfBytes) return;
+        if (state.projectId) {
+          performServerSave();
+        } else {
+          const dlg = document.getElementById('name-dialog');
+          const input = document.getElementById('project-name-input');
+          input.value = state.fileName;
+          dlg.showModal();
+        }
+      });
+
+      document.getElementById('cancel-name-btn').addEventListener('click', () => {
+        document.getElementById('name-dialog').close();
+      });
+
+      document.getElementById('name-form').addEventListener('submit', e => {
+        e.preventDefault();
+        const name = document.getElementById('project-name-input').value.trim();
+        document.getElementById('name-dialog').close();
+        performServerSave(name || state.fileName);
+      });
+
+      document.getElementById('download-local-btn').addEventListener('click', async () => {
+        if (!state.pdfBytes) return;
+        const edited = await buildEditedPDFBytes();
+        const blob = new Blob([edited], { type: 'application/pdf' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${state.projectName || state.fileName}_edited.pdf`;
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+
+      document.getElementById('open-file-btn').addEventListener('click', () => {
+        document.getElementById('file-input').click();
+      });
+
+      document.getElementById('file-input').addEventListener('change', async e => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const buf = await file.arrayBuffer();
+        await loadPDFBuffer(buf, file.name, false);
+        setStatus(t('openedLocal'));
+      });
+
+      document.querySelectorAll('[data-tool]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('[data-tool]').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          state.tool = btn.dataset.tool;
+          state.eyedropper = false;
+          loupe.style.display = 'none';
+          document.getElementById('eyedropper-btn').classList.remove('active');
+        });
+      });
+
+      document.getElementById('eyedropper-btn').addEventListener('click', e => {
+        state.eyedropper = !state.eyedropper;
+        e.currentTarget.classList.toggle('active', state.eyedropper);
+        if (!state.eyedropper) loupe.style.display = 'none';
+      });
+
+      document.getElementById('color-input').addEventListener('input', e => {
+        state.color = e.target.value;
+      });
+      document.getElementById('size-input').addEventListener('input', e => {
+        state.size = Number(e.target.value);
+      });
+      document.getElementById('opacity-input').addEventListener('input', e => {
+        state.opacity = Number(e.target.value);
+      });
+
+      document.getElementById('undo-btn').addEventListener('click', () => {
+        const stack = state.undoStack[state.currentPage];
+        if (!stack || !stack.length) return;
+        state.redoStack[state.currentPage] = state.redoStack[state.currentPage] || [];
+        state.redoStack[state.currentPage].push(JSON.parse(JSON.stringify(getPageAnnotations(state.currentPage))));
+        state.annotations[state.currentPage] = stack.pop();
+        redrawAnnotations();
+      });
+
+      document.getElementById('redo-btn').addEventListener('click', () => {
+        const stack = state.redoStack[state.currentPage];
+        if (!stack || !stack.length) return;
+        state.undoStack[state.currentPage] = state.undoStack[state.currentPage] || [];
+        state.undoStack[state.currentPage].push(JSON.parse(JSON.stringify(getPageAnnotations(state.currentPage))));
+        state.annotations[state.currentPage] = stack.pop();
+        redrawAnnotations();
+      });
+
+      document.getElementById('prev-page').addEventListener('click', async () => {
+        if (state.currentPage > 1) {
+          state.currentPage--;
+          await renderPage(state.currentPage);
+        }
+      });
+
+      document.getElementById('next-page').addEventListener('click', async () => {
+        if (state.currentPage < state.totalPages) {
+          state.currentPage++;
+          await renderPage(state.currentPage);
+        }
+      });
+
+      let projectsCache = [];
+
+      async function openProjectFile(project, filename) {
+        clearBackupTimer();
+        setStatus(`${filename}...`);
+        const res = await fetch(
+          `/api/projects/${encodeURIComponent(project.id)}/files/${encodeURIComponent(filename)}`,
+        );
+        if (!res.ok) return setStatus(t('failedOpen'));
+        const buf = await res.arrayBuffer();
+        state.projectId = project.id;
+        state.projectName = project.name;
+        await loadPDFBuffer(buf, `${project.name}_${filename}`, true);
+        setStatus(t('openedProjectFile')(project.name, filename));
+      }
+
+      function openDetailsModal(project) {
+        const dlg = document.getElementById('details-dialog');
+        document.getElementById('details-title').textContent = t('detailsTitle')(project.name);
+        const body = document.getElementById('details-body');
+        body.innerHTML = '';
+
+        const entries = [];
+        if (project.original) entries.push({ label: t('originalFile'), filename: project.original.filename });
+        for (const v of project.versions || []) {
+          entries.push({ label: `${t('versionPrefix')} ${v.label}`, filename: v.filename });
+        }
+        if (project.backup) entries.push({ label: t('autoBackupLabel'), filename: project.backup.filename });
+
+        for (const entry of entries) {
+          const row = document.createElement('div');
+          row.className = 'file-row';
+
+          const span = document.createElement('span');
+          span.textContent = `${entry.label} (${entry.filename})`;
+
+          const actions = document.createElement('div');
+          actions.style.display = 'flex';
+          actions.style.gap = '6px';
+
+          const openBtn = document.createElement('button');
+          openBtn.type = 'button';
+          openBtn.textContent = t('open');
+          openBtn.addEventListener('click', async () => {
+            dlg.close();
+            await openProjectFile(project, entry.filename);
+          });
+
+          const dlLink = document.createElement('a');
+          dlLink.className = 'dl-btn';
+          dlLink.href = `/api/projects/${encodeURIComponent(project.id)}/files/${encodeURIComponent(entry.filename)}?download=1`;
+          dlLink.textContent = t('download');
+
+          actions.append(openBtn, dlLink);
+          row.append(span, actions);
+          body.appendChild(row);
+        }
+
+        dlg.showModal();
+      }
+
+      document.getElementById('close-details-btn').addEventListener('click', () => {
+        document.getElementById('details-dialog').close();
+      });
+
+      function renderProjectsList() {
+        const container = document.getElementById('projects-list');
+        container.innerHTML = '';
+
+        for (const p of projectsCache) {
+          const card = document.createElement('div');
+          card.className = 'project-card';
+
+          const title = document.createElement('div');
+          title.className = 'project-title';
+          title.textContent = p.name;
+
+          const meta = document.createElement('div');
+          meta.className = 'project-meta';
+          meta.textContent = t('versionsMeta')(p.latestVersion, p.latestFilename);
+
+          const actions = document.createElement('div');
+          actions.className = 'project-actions';
+
+          const openBtn = document.createElement('button');
+          openBtn.type = 'button';
+          openBtn.textContent = t('openLatest');
+          openBtn.addEventListener('click', () => openProjectFile(p, p.latestFilename));
+
+          const detailsBtn = document.createElement('button');
+          detailsBtn.type = 'button';
+          detailsBtn.textContent = t('details');
+          detailsBtn.addEventListener('click', () => openDetailsModal(p));
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'danger';
+          delBtn.textContent = t('delete');
+          delBtn.addEventListener('click', async () => {
+            await fetch(`/api/projects/${encodeURIComponent(p.id)}`, { method: 'DELETE' });
+            if (state.projectId === p.id) {
+              clearBackupTimer();
+              state.projectId = null;
+              state.projectName = null;
+            }
+            await fetchProjects();
+          });
+
+          actions.append(openBtn, detailsBtn, delBtn);
+          card.append(title, meta, actions);
+          container.appendChild(card);
+        }
+      }
+
+      async function fetchProjects() {
+        const res = await fetch('/api/projects');
+        if (!res.ok) return;
+        const data = await res.json();
+        projectsCache = data.projects || [];
+        renderProjectsList();
+      }
+
+      applyLanguage(currentLang);
+      fetchProjects();
+    </script>
+  </body>
+</html>
